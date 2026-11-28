@@ -61,21 +61,136 @@ public final class DocConverter {
 
     // ---------------------------------------------------------------- DOCX
 
+    /** 文档里的一块内容：要么一段文字，要么一张表 */
+    static final class Block {
+        boolean table;
+        String text = "";
+        String style = "";
+        boolean bold;
+        List<String[]> rows;
+    }
+
+    private static final Pattern P_TBL_OPEN = Pattern.compile("<w:tbl(?:\\s[^>]*)?>");
+    private static final Pattern P_TR_OPEN = Pattern.compile("<w:tr(?:\\s[^>]*)?>");
+    private static final Pattern P_TC_OPEN = Pattern.compile("<w:tc(?:\\s[^>]*)?>");
+
+    /** 按文档顺序走一遍，段落和表格各归各的，表格不再被当成一串段落 */
+    static List<Block> blocks(String xml) {
+        List<Block> out = new ArrayList<Block>();
+        int pos = 0;
+        int guard = 0;
+        while (pos < xml.length() && guard++ < 200000) {
+            Matcher tm = P_TBL_OPEN.matcher(xml);
+            tm.region(pos, xml.length());
+            Matcher pm = P_PARA.matcher(xml);
+            pm.region(pos, xml.length());
+            boolean hasT = tm.find();
+            boolean hasP = pm.find();
+            if (!hasT && !hasP) break;
+            if (hasT && (!hasP || tm.start() < pm.start())) {
+                int close = tblEnd(xml, tm.end());
+                Block b = new Block();
+                b.table = true;
+                b.rows = tableRows(xml.substring(tm.end(), close < 0 ? xml.length() : close));
+                if (!b.rows.isEmpty()) out.add(b);
+                pos = close < 0 ? xml.length() : close + 8;
+                continue;
+            }
+            String para = pm.group();
+            int gt = para.indexOf('>');
+            String inner = para.endsWith("/>") || gt < 0 ? ""
+                    : para.substring(gt + 1, Math.max(gt + 1, para.length() - 6));
+            Block b = new Block();
+            Matcher sm = P_PSTYLE.matcher(inner);
+            if (sm.find()) b.style = sm.group(1);
+            b.bold = inner.contains("<w:b/>") || inner.contains("<w:b ");
+            b.text = extractWT(inner);
+            out.add(b);
+            pos = pm.end();
+        }
+        return out;
+    }
+
+    /** 找 </w:tbl> 的起点，支持嵌套表。只认真正的表格开始标签，别把 w:tblPr / w:tblGrid 当成嵌套 */
+    private static int tblEnd(String xml, int from) {
+        int depth = 1;
+        int i = from;
+        while (depth > 0 && i < xml.length()) {
+            Matcher am = P_TBL_OPEN.matcher(xml);
+            am.region(i, xml.length());
+            int a = am.find() ? am.start() : -1;
+            int b = xml.indexOf("</w:tbl>", i);
+            if (b < 0) return -1;
+            if (a >= 0 && a < b) {
+                depth++;
+                i = a + 6;
+            } else {
+                depth--;
+                if (depth == 0) return b;
+                i = b + 8;
+            }
+        }
+        return -1;
+    }
+
+    private static List<String[]> tableRows(String tbl) {
+        List<String[]> rows = new ArrayList<String[]>();
+        int pos = 0;
+        int guard = 0;
+        while (pos < tbl.length() && guard++ < 50000) {
+            Matcher rm = P_TR_OPEN.matcher(tbl);
+            rm.region(pos, tbl.length());
+            if (!rm.find()) break;
+            int close = tbl.indexOf("</w:tr>", rm.end());
+            if (close < 0) break;
+            String rowXml = tbl.substring(rm.end(), close);
+            List<String> cells = new ArrayList<String>();
+            int cp = 0;
+            int cguard = 0;
+            while (cp < rowXml.length() && cguard++ < 2000) {
+                Matcher cm = P_TC_OPEN.matcher(rowXml);
+                cm.region(cp, rowXml.length());
+                if (!cm.find()) break;
+                int cc = rowXml.indexOf("</w:tc>", cm.end());
+                String cellXml = rowXml.substring(cm.end(), cc < 0 ? rowXml.length() : cc);
+                cellXml = cellXml.replaceAll("<w:tab\\b[^>]*/>", " ")
+                        .replaceAll("<w:br\\b[^>]*/>", " ")
+                        .replace("</w:p>", " ");
+                cells.add(collapse(extractWT(cellXml)));
+                cp = cc < 0 ? rowXml.length() : cc + 7;
+            }
+            if (!cells.isEmpty()) rows.add(cells.toArray(new String[0]));
+            pos = close + 7;
+        }
+        return rows;
+    }
+
+    private static String collapse(String s) {
+        if (s == null) return "";
+        return s.replace('\u00A0', ' ').replaceAll("\\s+", " ").trim();
+    }
+
     public static String docxToText(byte[] docx) throws IOException {
         Map<String, byte[]> files = unzip(docx);
         String xml = str(files, "word/document.xml");
         if (xml == null) throw new IOException("不是有效的 DOCX 文件（缺少 word/document.xml）");
-        xml = xml.replaceAll("<w:tab\\b[^>]*/>", "\t")
-                .replaceAll("<w:br\\b[^>]*/>", "\n")
-                .replaceAll("<w:cr\\b[^>]*/>", "\n");
-        xml = xml.replace("</w:p>", "\n");
-        // 段落属性、域代码等不可见内容先清掉
-        xml = xml.replaceAll("<w:instrText\\b[^>]*>.*?</w:instrText>", "");
-        xml = stripTags(xml);
-        String text = unescapeXml(xml);
-        text = text.replace('\u00A0', ' ');
-        text = text.replaceAll("[ \\t]+\\n", "\n");
-        text = text.replaceAll("\\n{3,}", "\n\n");
+        StringBuilder sb = new StringBuilder();
+        for (Block b : blocks(xml)) {
+            if (b.table) {
+                for (String[] row : b.rows) {
+                    for (int i = 0; i < row.length; i++) {
+                        if (i > 0) sb.append('\t');
+                        sb.append(row[i]);
+                    }
+                    sb.append('\n');
+                }
+            } else {
+                sb.append(b.text.replace('\u00A0', ' ')).append('\n');
+            }
+        }
+        String text = sb.toString()
+                .replaceAll("[ \\t]+\\n", "\n")
+                .replaceAll("\\n{3,}", "\n\n");
         return text.trim();
     }
 
@@ -83,29 +198,25 @@ public final class DocConverter {
         Map<String, byte[]> files = unzip(docx);
         String xml = str(files, "word/document.xml");
         if (xml == null) throw new IOException("不是有效的 DOCX 文件（缺少 word/document.xml）");
-        xml = xml.replaceAll("<w:tab\\b[^>]*/>", "    ")
-                .replaceAll("<w:br\\b[^>]*/>", "  \n");
 
         StringBuilder sb = new StringBuilder();
-        Matcher m = P_PARA.matcher(xml);
-        while (m.find()) {
-            String body = m.group(1);
-            String style = "";
-            Matcher sm = P_PSTYLE.matcher(body);
-            if (sm.find()) style = sm.group(1);
-            String txt = extractWT(body);
+        for (Block b : blocks(xml)) {
+            if (b.table) {
+                sb.append(markdownTable(b.rows)).append("\n\n");
+                continue;
+            }
+            String txt = b.text;
             if (txt.trim().isEmpty()) {
                 if (sb.length() > 0 && !sb.toString().endsWith("\n\n")) sb.append('\n');
                 continue;
             }
-            int level = headingLevel(style);
-            boolean bold = body.contains("<w:b/>") || body.contains("<w:b ") ;
+            int level = headingLevel(b.style);
             if (level > 0) {
                 sb.append(repeat('#', Math.min(6, level))).append(' ').append(txt.trim()).append("\n\n");
-            } else if (style.toLowerCase().contains("list")) {
+            } else if (b.style.toLowerCase().contains("list")) {
                 sb.append("- ").append(txt.trim()).append('\n');
             } else {
-                if (bold && txt.trim().length() < 60 && !txt.trim().endsWith("。")) {
+                if (b.bold && txt.trim().length() < 60 && !txt.trim().endsWith("。")) {
                     sb.append("**").append(txt.trim()).append("**\n\n");
                 } else {
                     sb.append(txt.trim()).append("\n\n");
@@ -117,20 +228,48 @@ public final class DocConverter {
         return out.trim();
     }
 
+    private static String markdownTable(List<String[]> rows) {
+        int cols = 0;
+        for (String[] r : rows) cols = Math.max(cols, r.length);
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < rows.size(); i++) {
+            String[] r = rows.get(i);
+            sb.append('|');
+            for (int c = 0; c < cols; c++) {
+                String v = c < r.length ? r[c] : "";
+                sb.append(' ').append(v.replace("|", "\\|")).append(" |");
+            }
+            sb.append('\n');
+            if (i == 0) {
+                sb.append('|');
+                for (int c = 0; c < cols; c++) sb.append(" --- |");
+                sb.append('\n');
+            }
+        }
+        return sb.toString();
+    }
+
     public static String docxToHtml(byte[] docx) throws IOException {
         Map<String, byte[]> files = unzip(docx);
         String xml = str(files, "word/document.xml");
         if (xml == null) throw new IOException("不是有效的 DOCX 文件（缺少 word/document.xml）");
         StringBuilder body = new StringBuilder();
-        Matcher m = P_PARA.matcher(xml);
-        while (m.find()) {
-            String inner = m.group(1);
-            String style = "";
-            Matcher sm = P_PSTYLE.matcher(inner);
-            if (sm.find()) style = sm.group(1);
-            String txt = extractWT(inner);
+        for (Block b : blocks(xml)) {
+            if (b.table) {
+                body.append("<table border=\"1\">\n");
+                for (String[] row : b.rows) {
+                    body.append("<tr>");
+                    for (String cell : row) {
+                        body.append("<td>").append(escapeHtml(cell)).append("</td>");
+                    }
+                    body.append("</tr>\n");
+                }
+                body.append("</table>\n");
+                continue;
+            }
+            String txt = b.text;
             if (txt.trim().isEmpty()) continue;
-            int level = headingLevel(style);
+            int level = headingLevel(b.style);
             String tag = level > 0 ? "h" + Math.min(6, level) : "p";
             body.append('<').append(tag).append('>').append(escapeHtml(txt.trim())).append("</").append(tag).append(">\n");
         }

@@ -127,6 +127,7 @@ public final class DocxWriter {
             body.append("<w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"20\" w:lineRule=\"exact\"/>")
                 .append("<w:rPr><w:sz w:val=\"2\"/></w:rPr></w:pPr>");
             for (PdfLayout.ShapeEl s : pg.shapes) body.append(anchorShape(s, pid));
+            for (PdfTable.Table tb : pg.tables) body.append(anchorTable(tb, pid));
             for (PdfLayout.PicEl pic : pg.pics) {
                 media++;
                 String ext = "jpg".equals(pic.ext) ? "jpg" : "png";
@@ -162,7 +163,7 @@ public final class DocxWriter {
         long x = Math.max(0, (long) (t.x * EMU_PER_PT));
         long y = Math.max(0, (long) (t.y * EMU_PER_PT));
         long cx = Math.max((long) (4 * EMU_PER_PT), (long) (t.width * EMU_PER_PT));
-        long cy = Math.max((long) (8 * EMU_PER_PT), (long) (t.size * 1.4f * EMU_PER_PT));
+        long cy = Math.max((long) (8 * EMU_PER_PT), (long) (t.size * 1.4f * Math.max(1, t.lines) * EMU_PER_PT));
         int sz = Math.max(2, Math.round(t.size * 2));
         StringBuilder rPr = new StringBuilder();
         rPr.append("<w:rPr><w:rFonts w:ascii=\"").append(Ooxml.esc(t.font)).append("\" w:hAnsi=\"")
@@ -172,6 +173,12 @@ public final class DocxWriter {
         if (t.bold) rPr.append("<w:b/>");
         if (t.italic) rPr.append("<w:i/>");
         rPr.append("</w:rPr>");
+        StringBuilder tb = new StringBuilder();
+        String[] parts = t.text.split("\n", -1);
+        for (int i = 0; i < parts.length; i++) {
+            if (i > 0) tb.append("<w:br/>");
+            tb.append("<w:t xml:space=\"preserve\">").append(Ooxml.esc(parts[i])).append("</w:t>");
+        }
         return "<w:r><w:drawing><wp:anchor distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\" simplePos=\"0\""
                 + " relativeHeight=\"" + (pid[0]) + "\" behindDoc=\"0\" locked=\"0\" layoutInCell=\"1\" allowOverlap=\"1\">"
                 + "<wp:simplePos x=\"0\" y=\"0\"/>"
@@ -184,7 +191,72 @@ public final class DocxWriter {
                 + "<wps:wsp><wps:cNvSpPr txBox=\"1\"/><wps:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"" + cx + "\" cy=\"" + cy + "\"/></a:xfrm>"
                 + "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></wps:spPr>"
                 + "<wps:txbx><w:txbxContent><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/>"
-                + rPr + "</w:pPr><w:r>" + rPr + "<w:t xml:space=\"preserve\">" + Ooxml.esc(t.text) + "</w:t></w:r></w:p></w:txbxContent></wps:txbx>"
+                + rPr + "</w:pPr><w:r>" + rPr + tb + "</w:r></w:p></w:txbxContent></wps:txbx>"
+                + "<wps:bodyPr rot=\"0\" vert=\"horz\" wrap=\"none\" lIns=\"0\" tIns=\"0\" rIns=\"0\" bIns=\"0\" anchor=\"t\" anchorCtr=\"0\"><a:noAutofit/></wps:bodyPr>"
+                + "</wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>";
+    }
+
+    /** 认出表格的地方，直接写成 Word 里能编辑的表格，放在定位框里保持原来的位置 */
+    private static String anchorTable(PdfTable.Table tb, int[] pid) {
+        long x = Math.max(0, (long) (tb.x * EMU_PER_PT));
+        long y = Math.max(0, (long) (tb.y * EMU_PER_PT));
+        long cx = Math.max(1, (long) (tb.w * EMU_PER_PT));
+        long cy = Math.max(1, (long) (tb.h * EMU_PER_PT));
+        int sz = Math.max(12, Math.round(tb.size * 2));
+        int cols = tb.cols();
+
+        StringBuilder grid = new StringBuilder();
+        StringBuilder rows = new StringBuilder();
+        StringBuilder borders = new StringBuilder("<w:tblBorders>");
+        for (String side : new String[]{"top", "left", "bottom", "right", "insideH", "insideV"}) {
+            borders.append("<w:").append(side)
+                   .append(" w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"808080\"/>");
+        }
+        borders.append("</w:tblBorders>");
+
+        for (int c = 0; c < cols; c++) {
+            grid.append("<w:gridCol w:w=\"").append(Math.max(200, Math.round((tb.xs[c + 1] - tb.xs[c]) * 20f))).append("\"/>");
+        }
+        for (int r = 0; r < tb.rows(); r++) {
+            rows.append("<w:tr>");
+            for (int c = 0; c < cols; c++) {
+                long w = Math.max(200, Math.round((tb.xs[c + 1] - tb.xs[c]) * 20f));
+                rows.append("<w:tc><w:tcPr><w:tcW w:w=\"").append(w).append("\" w:type=\"dxa\"/>")
+                    .append("<w:vAlign w:val=\"center\"/></w:tcPr>");
+                List<String> lines = tb.cell(r, c);
+                if (lines.isEmpty()) {
+                    rows.append("<w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\"/></w:pPr></w:p>");
+                } else {
+                    for (String line : lines) {
+                        rows.append("<w:p><w:pPr><w:spacing w:before=\"20\" w:after=\"20\" w:line=\"240\" w:lineRule=\"auto\"/>")
+                            .append("<w:rPr><w:sz w:val=\"").append(sz).append("\"/><w:szCs w:val=\"").append(sz)
+                            .append("\"/></w:rPr></w:pPr><w:r><w:rPr><w:sz w:val=\"").append(sz)
+                            .append("\"/><w:szCs w:val=\"").append(sz).append("\"/></w:rPr><w:t xml:space=\"preserve\">")
+                            .append(Ooxml.esc(line)).append("</w:t></w:r></w:p>");
+                    }
+                }
+                rows.append("</w:tc>");
+            }
+            rows.append("</w:tr>");
+        }
+
+        String tbl = "<w:tbl><w:tblPr><w:tblW w:w=\"0\" w:type=\"auto\"/>" + borders
+                + "<w:tblLayout w:type=\"fixed\"/></w:tblPr><w:tblGrid>" + grid + "</w:tblGrid>"
+                + rows + "</w:tbl>";
+
+        return "<w:r><w:drawing><wp:anchor distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\" simplePos=\"0\""
+                + " relativeHeight=\"" + (pid[0]) + "\" behindDoc=\"0\" locked=\"0\" layoutInCell=\"1\" allowOverlap=\"1\">"
+                + "<wp:simplePos x=\"0\" y=\"0\"/>"
+                + "<wp:positionH relativeFrom=\"page\"><wp:posOffset>" + x + "</wp:posOffset></wp:positionH>"
+                + "<wp:positionV relativeFrom=\"page\"><wp:posOffset>" + y + "</wp:posOffset></wp:positionV>"
+                + "<wp:extent cx=\"" + cx + "\" cy=\"" + cy + "\"/>"
+                + "<wp:effectExtent l=\"0\" t=\"0\" r=\"0\" b=\"0\"/><wp:wrapNone/>"
+                + "<wp:docPr id=\"" + (pid[0]++) + "\" name=\"G" + pid[0] + "\"/>"
+                + "<a:graphic><a:graphicData uri=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\">"
+                + "<wps:wsp><wps:cNvSpPr txBox=\"1\"/><wps:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"" + cx + "\" cy=\"" + cy + "\"/></a:xfrm>"
+                + "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></wps:spPr>"
+                + "<wps:txbx><w:txbxContent>" + tbl + "<w:p/>"
+                + "</w:txbxContent></wps:txbx>"
                 + "<wps:bodyPr rot=\"0\" vert=\"horz\" wrap=\"none\" lIns=\"0\" tIns=\"0\" rIns=\"0\" bIns=\"0\" anchor=\"t\" anchorCtr=\"0\"><a:noAutofit/></wps:bodyPr>"
                 + "</wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>";
     }

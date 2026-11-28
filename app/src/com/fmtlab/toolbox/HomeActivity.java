@@ -49,6 +49,7 @@ public class HomeActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_home);
+        Ui.centerTabletContent(this);
 
         Feature[] features = new Feature[]{
                 new Feature(getString(R.string.feat_text_title), getString(R.string.feat_text_desc),
@@ -57,6 +58,8 @@ public class HomeActivity extends Activity {
                         R.drawable.ic_image, getColor(R.color.tile_image), getColor(R.color.tile_image_bg), ImageActivity.class),
                 new Feature(getString(R.string.feat_pdf_title), getString(R.string.feat_pdf_desc),
                         R.drawable.ic_pdf, getColor(R.color.tile_pdf), getColor(R.color.tile_pdf_bg), PdfActivity.class),
+                new Feature(getString(R.string.feat_pdfbox_title), getString(R.string.feat_pdfbox_desc),
+                        R.drawable.ic_pdfbox, getColor(R.color.tile_pdf), getColor(R.color.tile_pdf_bg), PdfBoxActivity.class),
                 new Feature(getString(R.string.feat_doc_title), getString(R.string.feat_doc_desc),
                         R.drawable.ic_doc, getColor(R.color.tile_doc), getColor(R.color.tile_doc_bg), DocActivity.class),
                 new Feature(getString(R.string.feat_sub_title), getString(R.string.feat_sub_desc),
@@ -69,14 +72,22 @@ public class HomeActivity extends Activity {
                         R.drawable.ic_convert, getColor(R.color.tile_convert), getColor(R.color.tile_convert_bg), ConvertActivity.class),
                 new Feature(getString(R.string.feat_codec_title), getString(R.string.feat_codec_desc),
                         R.drawable.ic_code, getColor(R.color.tile_code), getColor(R.color.tile_code_bg), CodecActivity.class),
+                new Feature(getString(R.string.feat_zip_title), getString(R.string.feat_zip_desc),
+                        R.drawable.ic_zip, getColor(R.color.tile_doc), getColor(R.color.tile_doc_bg), ZipActivity.class),
+                new Feature(getString(R.string.feat_apk_title), getString(R.string.feat_apk_desc),
+                        R.drawable.ic_apk, getColor(R.color.tile_doc), getColor(R.color.tile_doc_bg), ApkActivity.class),
+                new Feature(getString(R.string.feat_history_title), getString(R.string.feat_history_desc),
+                        R.drawable.ic_history, getColor(R.color.tile_convert), getColor(R.color.tile_convert_bg), HistoryActivity.class),
                 new Feature(getString(R.string.feat_about_title), getString(R.string.feat_about_desc),
                         R.drawable.ic_info, getColor(R.color.tile_code), getColor(R.color.tile_code_bg), AboutActivity.class),
         };
 
         LinearLayout host = (LinearLayout) findViewById(R.id.cardHost);
+        int sw = getResources().getConfiguration().smallestScreenWidthDp;
+        int cols = sw >= 900 ? 4 : (sw >= 600 ? 3 : 2);
         LinearLayout row = null;
         for (int i = 0; i < features.length; i++) {
-            if (i % 2 == 0) {
+            if (i % cols == 0) {
                 row = new LinearLayout(this);
                 row.setOrientation(LinearLayout.HORIZONTAL);
                 row.setLayoutParams(new LinearLayout.LayoutParams(
@@ -85,6 +96,42 @@ public class HomeActivity extends Activity {
             }
             row.addView(makeCard(features[i], i, features.length));
         }
+        int rest = features.length % cols;
+        if (rest != 0 && row != null) {
+            for (int i = 0; i < cols - rest; i++) {
+                View gap = new View(this);
+                LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                int m = Ui.dpi(this, 5);
+                gp.setMargins(m, m, m, m);
+                gap.setLayoutParams(gp);
+                row.addView(gap);
+            }
+        }
+
+        // 同一行的卡片按内容最高的那张对齐，避免底部参差或留下多余空白
+        host.post(new Runnable() {
+            @Override
+            public void run() {
+                for (int r = 0; r < host.getChildCount(); r++) {
+                    View rowView = host.getChildAt(r);
+                    if (!(rowView instanceof LinearLayout)) continue;
+                    LinearLayout rowLayout = (LinearLayout) rowView;
+                    int max = 0;
+                    for (int c = 0; c < rowLayout.getChildCount(); c++) {
+                        View v = rowLayout.getChildAt(c);
+                        if ("card".equals(v.getTag())) max = Math.max(max, v.getHeight());
+                    }
+                    if (max == 0) continue;
+                    for (int c = 0; c < rowLayout.getChildCount(); c++) {
+                        View v = rowLayout.getChildAt(c);
+                        LinearLayout.LayoutParams p = (LinearLayout.LayoutParams) v.getLayoutParams();
+                        p.height = "card".equals(v.getTag()) ? max : ViewGroup.LayoutParams.MATCH_PARENT;
+                        v.setLayoutParams(p);
+                    }
+                }
+            }
+        });
     }
 
     private View makeCard(Feature f, int index, int total) {
@@ -95,15 +142,10 @@ public class HomeActivity extends Activity {
         card.setElevation(Ui.dp(this, 1.2f));
         card.setClickable(true);
         card.setFocusable(true);
+        card.setTag("card");
 
-        LinearLayout.LayoutParams lp;
-        boolean alone = (total % 2 == 1) && (index == total - 1);
-        if (alone) {
-            lp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
-        } else {
-            lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
-        }
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         lp.setMargins(Ui.dpi(this, 5), Ui.dpi(this, 5), Ui.dpi(this, 5), Ui.dpi(this, 5));
         card.setLayoutParams(lp);
 
@@ -156,4 +198,13 @@ public class HomeActivity extends Activity {
         card.animate().alpha(1f).setStartDelay(index * 45L).setDuration(260).start();
         return card;
     }
+
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        // 1.6.1：旋转不再重建页面，这里只把平板居中列的宽度按新屏幕重算一次
+        Ui.refreshTabletLayout(this);
+    }
 }
+
+

@@ -10,6 +10,8 @@
     <string name="feat_image_desc">PNG、JPG、WEBP、BMP 互转，能压缩能缩放</string>
     <string name="feat_pdf_title">PDF 工具</string>
     <string name="feat_pdf_desc">转图片、合 PDF、换 PPTX、出 Word</string>
+    <string name="feat_pdfbox_title">PDF 工具箱</string>
+    <string name="feat_pdfbox_desc">挑页、删页、转个方向、瘦身</string>
     <string name="feat_doc_title">文档转换</string>
     <string name="feat_doc_desc">Word、Excel、PPT、PDF、EPUB 互转</string>
     <string name="feat_audio_title">音频提取</string>
@@ -22,6 +24,8 @@
     <string name="feat_codec_desc">Base64、URL、Hex、Unicode 互转</string>
     <string name="feat_zip_title">压缩与解压</string>
     <string name="feat_zip_desc">多文件打 ZIP，GBK 文件名不乱码</string>
+    <string name="feat_apk_title">APK 提取</string>
+    <string name="feat_apk_desc">导出手机里装的安装包，带 split</string>
     <string name="feat_history_title">历史记录</string>
     <string name="feat_history_desc">最近 120 条输出，能找回、能分享</string>
     <string name="feat_sub_title">字幕转换</string>

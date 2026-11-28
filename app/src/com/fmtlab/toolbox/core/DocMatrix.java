@@ -46,7 +46,7 @@ public final class DocMatrix {
 
     public static String describe(String ext) {
         String e = ext == null ? "" : ext.toLowerCase();
-        if (e.equals("docx")) return "Word 文档（保留段落与标题，图片会丢失）";
+        if (e.equals("docx")) return "Word 文档（段落与表格照原样读出，图片会丢失）";
         if (e.equals("xlsx")) return "Excel 表格（读第一个工作表）";
         if (e.equals("pptx")) return "PowerPoint 演示（逐页取文字）";
         if (e.equals("odt")) return "OpenDocument 文字";
@@ -98,11 +98,20 @@ public final class DocMatrix {
             return "纯文本，保留换行";
         }
         if (outLabel.equals("Markdown") || outLabel.equals("Markdown 表格")) {
+            if (e.equals("docx") && !table) {
+                // Word 有自己的标题样式和表格，别先摊成纯文本再拼
+                writeBytes(out, DocConverter.docxToMarkdown(data).getBytes(java.nio.charset.Charset.forName("UTF-8")));
+                return "Markdown，标题分级、表格照原样";
+            }
             String md = (table && rows != null) ? toMarkdownTable(rows, base) : toMarkdown(text, base);
             writeBytes(out, md.getBytes(java.nio.charset.Charset.forName("UTF-8")));
             return table ? "Markdown 表格，表头取首行" : "Markdown，段落按空行切分";
         }
         if (outLabel.equals("HTML") || outLabel.equals("HTML 表格")) {
+            if (e.equals("docx") && !table) {
+                writeBytes(out, DocConverter.docxToHtml(data).getBytes(java.nio.charset.Charset.forName("UTF-8")));
+                return "HTML，标题与表格照原样";
+            }
             String html = (table && rows != null) ? toHtmlTable(rows, base) : DocConverter.textToHtml(text, base);
             writeBytes(out, html.getBytes(java.nio.charset.Charset.forName("UTF-8")));
             return table ? "带样式的 HTML 表格" : "带样式的 HTML 正文";

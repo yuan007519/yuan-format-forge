@@ -28,6 +28,7 @@ public final class PdfLayout {
         public String color = "000000";
         public boolean bold;
         public boolean italic;
+        public int lines = 1;  // 合段后的行数，1 表示单行
     }
 
     public static final class PicEl {
@@ -46,6 +47,7 @@ public final class PdfLayout {
         public final List<TextEl> texts = new ArrayList<TextEl>();
         public final List<PicEl> pics = new ArrayList<PicEl>();
         public final List<ShapeEl> shapes = new ArrayList<ShapeEl>();
+        public final List<PdfTable.Table> tables = new ArrayList<PdfTable.Table>();
     }
 
     private static final java.nio.charset.Charset CS = java.nio.charset.Charset.forName("ISO-8859-1");
@@ -72,10 +74,13 @@ public final class PdfLayout {
             byte[] obj = objs.get(num);
             if (obj == null) continue;
             PageEl page = readPage(latin(obj), objs);
-            if (page != null && (!page.texts.isEmpty() || !page.pics.isEmpty() || !page.shapes.isEmpty())) {
+            if (page == null) continue;
+            PdfTable.extract(page);
+            if (!page.texts.isEmpty() || !page.pics.isEmpty() || !page.shapes.isEmpty() || !page.tables.isEmpty()) {
                 pages.add(page);
             }
         }
+        if (!Boolean.getBoolean("fmt.noreflow")) PdfFlow.reflow(pages);
         return pages;
     }
 
@@ -144,7 +149,62 @@ public final class PdfLayout {
         String content = pageContent(dict, objs);
         if (content == null) return null;
         new Interp(page, fonts, xobjRefs, objs).run(content);
+        // 只对“整页是图”的扫描件按 /Rotate 摆正；有文字层的页不动，
+        // 那类 /Rotate 多半是导出时标错方向，跟着转反而把横排的字转成竖排。
+        int rot = pageRotate(dict, objs);
+        if (rot != 0 && page.texts.isEmpty() && !page.pics.isEmpty()) rotatePage(page, rot);
         return page;
+    }
+
+    /** 页面 /Rotate，允许从父节点继承 */
+    private static int pageRotate(String dict, Map<String, byte[]> objs) {
+        String d = dict;
+        for (int depth = 0; depth < 4 && d != null; depth++) {
+            Matcher m = Pattern.compile("/Rotate\\s+(-?\\d+)").matcher(d);
+            if (m.find()) {
+                int v = Integer.parseInt(m.group(1)) % 360;
+                return v < 0 ? v + 360 : v;
+            }
+            Matcher pm = Pattern.compile("/Parent\\s+(\\d+)\\s+0\\s+R").matcher(d);
+            if (!pm.find()) break;
+            byte[] pb = objs.get(pm.group(1));
+            d = pb == null ? null : latin(pb);
+        }
+        return 0;
+    }
+
+    /** 把元素坐标从内容坐标系换到显示坐标系（原点仍在左上） */
+    private static void rotatePage(PageEl page, int rot) {
+        float W = page.w, H = page.h;
+        for (TextEl t : page.texts) {
+            float[] r = rotBox(t.x, t.y, t.width, t.size * 1.3f, rot, W, H);
+            t.x = r[0];
+            t.y = r[1];
+        }
+        for (PicEl p : page.pics) {
+            float[] r = rotBox(p.x, p.y, p.w, p.h, rot, W, H);
+            p.x = r[0];
+            p.y = r[1];
+            p.w = r[2];
+            p.h = r[3];
+        }
+        for (ShapeEl s : page.shapes) {
+            float[] r = rotBox(s.x, s.y, s.w, s.h, rot, W, H);
+            s.x = r[0];
+            s.y = r[1];
+            s.w = r[2];
+            s.h = r[3];
+        }
+        if (rot == 90 || rot == 270) {
+            page.w = H;
+            page.h = W;
+        }
+    }
+
+    private static float[] rotBox(float x, float y, float w, float h, int rot, float W, float H) {
+        if (rot == 90) return new float[]{H - (y + h), x, h, w};
+        if (rot == 180) return new float[]{W - (x + w), H - (y + h), w, h};
+        return new float[]{y, W - (x + w), h, w};
     }
 
     private static Font loadFont(byte[] obj, Map<String, byte[]> objs) {

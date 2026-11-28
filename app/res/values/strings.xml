@@ -9,9 +9,7 @@
     <string name="feat_image_title">图片格式转换</string>
     <string name="feat_image_desc">PNG、JPG、WEBP、BMP 互转，能压缩能缩放</string>
     <string name="feat_pdf_title">PDF 工具</string>
-    <string name="feat_pdf_desc">转图片、合 PDF、换 PPTX、出 Word</string>
-    <string name="feat_pdfbox_title">PDF 工具箱</string>
-    <string name="feat_pdfbox_desc">挑页、删页、转个方向、瘦身</string>
+    <string name="feat_pdf_desc">转图片、合 PDF、换 PPTX、出 Word、拆页</string>
     <string name="feat_doc_title">文档转换</string>
     <string name="feat_doc_desc">Word、Excel、PPT、PDF、EPUB 互转</string>
     <string name="feat_audio_title">音频提取</string>

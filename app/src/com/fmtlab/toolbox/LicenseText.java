@@ -3,7 +3,7 @@ package com.fmtlab.toolbox;
 /** App 内的法律声明与第三方许可文本（GPLv3 §5(d) 要求的 Appropriate Legal Notices） */
 public final class LicenseText {
 
-    public static final String VERSION_NAME = "1.7";
+    public static final String VERSION_NAME = "1.7.1";
     public static final String REPO_URL = "https://github.com/yuan007519/yuan-format-forge";
 
     private LicenseText() {}
@@ -12,9 +12,9 @@ public final class LicenseText {
         return "袁神的格式工坊 " + VERSION_NAME + "\n"
                 + "com.fmtlab.toolbox\n"
                 + "\n"
-                + "十三个工具：文本、图片、PDF、PDF 工具箱、文档、字幕、音频、视频、万能转码、编码、压缩、APK 提取、历史，加这一页。\n"
+                + "十二个工具：文本、图片、PDF、文档、字幕、音频、视频、万能转码、编码、压缩、APK 提取、历史，加这一页。\n"
                 + "\n"
-                + "多了两个地方：PDF 工具箱管一个文件里的挑页、删页、转方向、瘦身；APK 提取把装好的应用连主包带分片拷出来，不给权限也能用。\n"
+                + "PDF 工具从转到拆：同一页里能挑页、删页、转方向、瘦身，原文件不动；APK 提取把装好的应用连主包带分片拷出来，不给权限也能用。\n"
                 + "\n"
                 + "PDF 转 Word 细了：挨着的几行并成一段，表格线认成真表格，标了方向的扫描页转正，左右两栏不串行。Word 转 TXT、Markdown、HTML 时，表也照表格出。\n"
                 + "\n"

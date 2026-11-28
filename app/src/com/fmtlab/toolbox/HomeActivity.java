@@ -58,8 +58,6 @@ public class HomeActivity extends Activity {
                         R.drawable.ic_image, getColor(R.color.tile_image), getColor(R.color.tile_image_bg), ImageActivity.class),
                 new Feature(getString(R.string.feat_pdf_title), getString(R.string.feat_pdf_desc),
                         R.drawable.ic_pdf, getColor(R.color.tile_pdf), getColor(R.color.tile_pdf_bg), PdfActivity.class),
-                new Feature(getString(R.string.feat_pdfbox_title), getString(R.string.feat_pdfbox_desc),
-                        R.drawable.ic_pdfbox, getColor(R.color.tile_pdf), getColor(R.color.tile_pdf_bg), PdfBoxActivity.class),
                 new Feature(getString(R.string.feat_doc_title), getString(R.string.feat_doc_desc),
                         R.drawable.ic_doc, getColor(R.color.tile_doc), getColor(R.color.tile_doc_bg), DocActivity.class),
                 new Feature(getString(R.string.feat_sub_title), getString(R.string.feat_sub_desc),

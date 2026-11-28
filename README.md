@@ -13,8 +13,7 @@ Android 端的本地文件格式转换工具。内置 FFmpeg 6.0，图片、PDF�
 |---|---|---|
 | 文本乱码修复 | txt / log / md / csv 等文本 | 6 种编码另存 |
 | 图片 | png / jpg / jpeg / jfif / webp / bmp / gif / ico / tif / tiff / tga / qoi / ppm / psd | png / jpg / webp / bmp / tiff / tga / qoi / ico / ppm |
-| PDF | pdf / 图片 | png / jpg / webp / pptx / txt / md / html / docx（版式）/ pdf |
-| PDF 工具箱 | pdf | 提取页、删页、转方向、瘦身后的新 pdf |
+| PDF | pdf / 图片 | png / jpg / webp / pptx / txt / md / html / docx（版式）/ pdf；另可提取页、删页、转方向、瘦身 |
 | 文档 | docx / xlsx / pptx / odt / ods / odp / epub / html / md / rtf / csv / tsv / json / xml / yaml / txt | txt / md / html / docx / odt / rtf / pdf / epub / csv / tsv / json / xlsx / ods；pptx 另可导出 png / jpg |
 | 字幕 | srt / vtt / ass / ssa | srt / vtt / ass / ssa / txt |
 | 音频 | aac / flac / m4a / mp3 / ogg / opus / wav / wma | wav / m4a / aac / mp3 / flac / ogg / opus / wma |
@@ -27,7 +26,7 @@ Android 端的本地文件格式转换工具。内置 FFmpeg 6.0，图片、PDF�
 
 文档转换只处理文字和表格，不保留版式；Word 里的表格按原样读成表格，转 TXT 用制表符分隔、转 Markdown 出真表格、转 HTML 出 `table`。PDF 转 DOCX 是个例外：文字按 PDF 里的坐标摆放，图片和表格也在原位，表格线围起来的区域会重排成 Word 自己的表格，相邻几行并成一段，带 `/Rotate` 的扫描页转正，左右两栏分别成段；导出后文字仍可编辑。扫描件，或者字体缺 Unicode 映射时，会退回每页一张图的图片版。PDF 转 PPTX 同样是逐页图片；PDF 转文本要有文字层，中文 CID 字体读 ToUnicode 表，简单字体读 /Encoding /Differences。
 
-PDF 工具箱管一个文件里的页面：提取页、删页、整份转 90 / 180 / 270 度、瘦身。页码写法跟 PDF 转图片一样，原文件不动，结果另存成 `原名_提取.pdf`、`_删页`、`_转90`、`_瘦身`，重名加 (2)。做法是只重建 Catalog 与 Pages、每页生成干净的新页对象，剩下的对象原样留着；不合并多个 PDF，合 PDF 仍走“图片转 PDF”。瘦身对本来就紧凑的文件可能反而大几百字节，状态行会照实写出来。
+PDF 工具从转到拆都在一页里：方向选「PDF 页面」就能提取页、删页、整份转 90 / 180 / 270 度、瘦身，页码写法跟 PDF 转图片一样，原文件不动，结果另存成 `原名_提取.pdf`、`_删页`、`_转90`、`_瘦身`，重名加 (2)。做法是只重建 Catalog 与 Pages、每页生成干净的新页对象，剩下的对象原样留着；不合并多个 PDF，合 PDF 仍走“图片转 PDF”。瘦身对本来就紧凑的文件可能反而大几百字节，状态行会照实写出来。
 
 APK 提取把已装应用的安装包拷出来：靠 `AndroidManifest` 里的 `<queries>` 查带启动入口的应用，不申请权限，系统服务、输入法这类没入口的不列。分片应用会连 `split_config.arm64_v8a.apk` 这类分片一起导出，装的时候主包和分片都得在。
 
@@ -43,8 +42,8 @@ Release 页面提供两个包，功能相同，区别是内置的 FFmpeg 原生�
 
 | 文件 | 体积 | 说明 |
 |---|---|---|
-| `yuan-format-forge_1.7_arm64.apk` | 27.7 MB | 只含 arm64-v8a |
-| `yuan-format-forge_1.7_full.apk` | 55.2 MB | arm64-v8a + armeabi-v7a |
+| `yuan-format-forge_1.7.1_arm64.apk` | 27.7 MB | 只含 arm64-v8a |
+| `yuan-format-forge_1.7.1_full.apk` | 55.1 MB | arm64-v8a + armeabi-v7a |
 
 签名证书（自签名，与历史版本一致，可覆盖升级）：
 
@@ -84,8 +83,7 @@ app/                     Android 工程
     HomeActivity.java    模块入口
     TextActivity.java    乱码修复
     ImageActivity.java   图片转换
-    PdfActivity.java     PDF 转图片 / 图片合 PDF / PDF <-> PPTX / PDF 抽文本（含版式 DOCX）
-    PdfBoxActivity.java  PDF 工具箱：提取页、删页、转方向、瘦身
+    PdfActivity.java     PDF 转图片 / 图片合 PDF / PDF <-> PPTX / PDF 抽文本（含版式 DOCX）/ 提取页、删页、转方向、瘦身
     ApkActivity.java     导出已装应用的安装包，含 split
     DocActivity.java     文档矩阵、PPTX 导图
     SubtitleActivity.java 字幕转换
@@ -132,7 +130,7 @@ docs/                    使用说明、构建说明
 - PDF 转 XLSX、PPTX 转 ODP 没做。
 - Office 文档之间转换只处理文字和表格，不保留多栏、SmartArt、公式这些版式。
 - PDF 转 DOCX 按页面坐标摆放：带文字层的页不按页里标的旋转走（那多是导出时写错），扫描件才照标的转正；横排文字里夹竖排装饰线时分栏判断偏保守，宁可并成一段也不乱拆。
-- PDF 工具箱只做单文件内部的挑页、删页、转方向、瘦身，不合并多个 PDF。瘦身对结构本来干净的文件可能变大几百字节，状态行照实写。输出用经典 xref 表，用对象流写的原件被个别阅读器打开时会被重新优化一遍。
+- PDF 工具的「PDF 页面」只做单文件内部的挑页、删页、转方向、瘦身，不合并多个 PDF。瘦身对结构本来干净的文件可能变大几百字节，状态行照实写。输出用经典 xref 表，用对象流写的原件被个别阅读器打开时会被重新优化一遍。
 - APK 提取只列带启动入口的应用；分片应用要主包与分片一起装。
 - GIF 单次最长 10 分钟；超过 60 秒会自动降到 10 帧/秒（更长的降到 8 帧/秒）并压到 480 px / 320 px，体积仍然不小。帧率高于 20 时部分浏览器播放速度可能不准。
 - 视频转码本身没有时长上限，限制来自空间和耗时：转码前会按「输入 + 1.2 倍输入 + 100 MB」检查剩余空间，不够会直接说明缺多少；工作缓存放应用外部私有目录（`Android/data/<包名>/files/cache/`），不会被系统当垃圾清掉。10 分钟 1080p 大约要 1 到 4 分钟，转码中会显示进度和预计剩余时间，超过 5 分钟会提示保持前台、插电。

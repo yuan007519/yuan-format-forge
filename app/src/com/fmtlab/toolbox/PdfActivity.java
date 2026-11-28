@@ -24,12 +24,14 @@ import android.widget.ProgressBar;
 import android.widget.TextView;
 
 import com.fmtlab.toolbox.core.PdfExport;
+import com.fmtlab.toolbox.core.PdfPages;
 import com.fmtlab.toolbox.core.PptxReader;
 import com.fmtlab.toolbox.core.PptxWriter;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -48,17 +50,20 @@ public class PdfActivity extends Activity {
     /** 任务状态在进程级仓库里用的 key */
     private static final String KEY = "pdf";
 
-    private static final String[] MODE_LABELS = {"PDF 转图片", "图片 转 PDF", "PDF 转 PPTX", "PPTX 转 PDF", "PDF 转文本"};
+    private static final String[] MODE_LABELS = {"PDF 转图片", "图片 转 PDF", "PDF 转 PPTX", "PPTX 转 PDF", "PDF 转文本", "PDF 页面"};
+    private static final String[] PAGE_LABELS = {"提取页", "删页", "转方向", "瘦身"};
+    private static final String[] PAGE_ANGLES = {"90°", "180°", "270°"};
     private static final String[] FMT_LABELS = {"PNG", "JPG"};
     private static final String[] SCALE_LABELS = {"标准", "高清", "超清"};
     private static final String[] PAPER_LABELS = {"跟随图片", "A4 竖版", "A4 横版"};
 
-    private TextView tvPdfInfo, tvImgInfo, tvPdfStatus, tvPptxInfo, tvPptxNote;
+    private TextView tvPdfInfo, tvImgInfo, tvPdfStatus, tvPptxInfo, tvPptxNote, tvRangeLabel;
     private EditText etPageRange;
     private LinearLayout pdfResultHost, cardPdfToImg, cardImgToPdf, cardPptxToPdf, pdfImgOptions, pdfTextOptions;
+    private LinearLayout pdfPageOptions, pboAngleBox;
     private ProgressBar pbPdf;
     private Button btnPdfConvert, btnPdfSaveAll;
-    private Ui.Chips modeChips, fmtChips, dpiChips, paperChips, pdfTextChips;
+    private Ui.Chips modeChips, fmtChips, dpiChips, paperChips, pdfTextChips, pboChips, pboAngleChips;
     private static final String[] PDF_TEXT_OUT = {"TXT", "Markdown", "HTML", "DOCX"};
 
     /** 兼容保留：当前选中的第一个文件，队列执行一律以 Job 传入的 uri/name 为准 */
@@ -96,7 +101,7 @@ public class PdfActivity extends Activity {
         exec = TaskHold.exec();
 
         ((TextView) findViewById(R.id.tvTitle)).setText("PDF 工具");
-        ((TextView) findViewById(R.id.tvSubtitle)).setText("转图片 · 图片合 PDF · PDF ⇄ PPTX");
+        ((TextView) findViewById(R.id.tvSubtitle)).setText("转图片 · 合 PDF · PPTX · 拆页");
         findViewById(R.id.btnBack).setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -110,12 +115,15 @@ public class PdfActivity extends Activity {
         tvPptxInfo = (TextView) findViewById(R.id.tvPptxInfo);
         tvPptxNote = (TextView) findViewById(R.id.tvPptxNote);
         etPageRange = (EditText) findViewById(R.id.etPageRange);
+        tvRangeLabel = (TextView) findViewById(R.id.tvRangeLabel);
         pdfResultHost = (LinearLayout) findViewById(R.id.pdfResultHost);
         cardPdfToImg = (LinearLayout) findViewById(R.id.cardPdfToImg);
         cardImgToPdf = (LinearLayout) findViewById(R.id.cardImgToPdf);
         cardPptxToPdf = (LinearLayout) findViewById(R.id.cardPptxToPdf);
         pdfImgOptions = (LinearLayout) findViewById(R.id.pdfImgOptions);
         pdfTextOptions = (LinearLayout) findViewById(R.id.pdfTextOptions);
+        pdfPageOptions = (LinearLayout) findViewById(R.id.pdfPageOptions);
+        pboAngleBox = (LinearLayout) findViewById(R.id.pboAngleBox);
         pbPdf = (ProgressBar) findViewById(R.id.pbPdf);
         btnPdfConvert = (Button) findViewById(R.id.btnPdfConvert);
         btnPdfSaveAll = (Button) findViewById(R.id.btnPdfSaveAll);
@@ -131,6 +139,14 @@ public class PdfActivity extends Activity {
         dpiChips = new Ui.Chips(this, (LinearLayout) findViewById(R.id.dpiChips), SCALE_LABELS, 0);
         paperChips = new Ui.Chips(this, (LinearLayout) findViewById(R.id.paperChips), PAPER_LABELS, 1);
         pdfTextChips = new Ui.Chips(this, (LinearLayout) findViewById(R.id.pdfTextOutChips), PDF_TEXT_OUT, 0);
+        pboChips = new Ui.Chips(this, (LinearLayout) findViewById(R.id.pboModeChips), PAGE_LABELS, 0)
+                .onChange(new Runnable() {
+                    @Override
+                    public void run() {
+                        refreshPageOp();
+                    }
+                });
+        pboAngleChips = new Ui.Chips(this, (LinearLayout) findViewById(R.id.pboAngleChips), PAGE_ANGLES, 0);
 
         // 找到「包住所有卡片」的垂直容器、模式选择卡、底部操作卡（XML 里没给这三个加 id，按位置取）
         ViewGroup root = (ViewGroup) findViewById(android.R.id.content);
@@ -191,7 +207,8 @@ public class PdfActivity extends Activity {
                     case 1: imagesToPdf(); break;
                     case 2: startBatch(2, pdfSel, pdfNames); break;
                     case 3: startBatch(3, pptxSel, pptxNames); break;
-                    default: startBatch(4, pdfSel, pdfNames); break;
+                    case 4: startBatch(4, pdfSel, pdfNames); break;
+                    default: startBatch(5, pdfSel, pdfNames); break;
                 }
             }
         });
@@ -245,7 +262,7 @@ public class PdfActivity extends Activity {
     /** 按 State.mode 把 jobs 里的 uri/name 回填到对应本地列表；mode 1 回填图片列表 */
     private void backfillSelection(TaskHold.State s) {
         switch (modeOf(s.mode)) {
-            case 0: case 2: case 4:
+            case 0: case 2: case 4: case 5:
                 pdfSel.clear();
                 pdfNames.clear();
                 for (TaskHold.Job j : s.jobs) {
@@ -311,19 +328,43 @@ public class PdfActivity extends Activity {
     private void syncMode() {
         int mode = modeChips.selected();
         boolean textMode = mode == 4;
-        cardPdfToImg.setVisibility(mode == 0 || mode == 2 || textMode ? View.VISIBLE : View.GONE);
+        boolean pageMode = mode == 5;
+        cardPdfToImg.setVisibility(mode == 0 || mode == 2 || textMode || pageMode ? View.VISIBLE : View.GONE);
         cardImgToPdf.setVisibility(mode == 1 ? View.VISIBLE : View.GONE);
         cardPptxToPdf.setVisibility(mode == 3 ? View.VISIBLE : View.GONE);
         pdfImgOptions.setVisibility(mode == 0 || mode == 2 ? View.VISIBLE : View.GONE);
         pdfTextOptions.setVisibility(textMode ? View.VISIBLE : View.GONE);
+        pdfPageOptions.setVisibility(pageMode ? View.VISIBLE : View.GONE);
         tvPptxNote.setVisibility(mode == 2 ? View.VISIBLE : View.GONE);
         switch (mode) {
             case 0: btnPdfConvert.setText("开始导出图片"); break;
             case 1: btnPdfConvert.setText("开始生成 PDF"); break;
             case 2: btnPdfConvert.setText("开始生成 PPTX"); break;
             case 3: btnPdfConvert.setText("开始生成 PDF"); break;
+            case 5: btnPdfConvert.setText("开始处理"); break;
             default: btnPdfConvert.setText("开始抽取文字"); break;
         }
+        refreshPageOp();
+    }
+
+    /** PDF 页面模式下按子操作调整页码框与角度 chip；别的模式下保持原样 */
+    private void refreshPageOp() {
+        if (modeChips == null || pboChips == null) return;
+        if (modeChips.selected() != 5) {
+            tvRangeLabel.setText("页码范围（留空 = 全部）");
+            tvRangeLabel.setVisibility(View.VISIBLE);
+            etPageRange.setVisibility(View.VISIBLE);
+            etPageRange.setHint("例如 1-3,5");
+            if (pboAngleBox != null) pboAngleBox.setVisibility(View.GONE);
+            return;
+        }
+        int sub = pboChips.selected();
+        boolean needRange = sub == 0 || sub == 1;
+        tvRangeLabel.setVisibility(needRange ? View.VISIBLE : View.GONE);
+        etPageRange.setVisibility(needRange ? View.VISIBLE : View.GONE);
+        tvRangeLabel.setText(sub == 1 ? "要删掉的页码" : "要留下的页码");
+        etPageRange.setHint(sub == 1 ? "例如 2,5-7" : "例如 1-3,5，留空就是全部");
+        if (pboAngleBox != null) pboAngleBox.setVisibility(sub == 2 ? View.VISIBLE : View.GONE);
     }
 
     @Override
@@ -596,7 +637,85 @@ public class PdfActivity extends Activity {
             case 2: pdfToPptxOne(uri, name, out); break;
             case 3: pptxToPdfOne(uri, name, out); break;
             case 4: pdfToTextOne(uri, name, out); break;
+            case 5: pageOpOne(uri, name, out); break;
             default: throw new Exception("暂不支持的转换模式");
+        }
+    }
+
+    /** 单个 PDF 的页面操作：提取页 / 删页 / 转方向 / 瘦身，原文件不动，另存新文件 */
+    private void pageOpOne(final Uri uri, final String name, Out out) throws Throwable {
+        final int sub = pboChips.selected();
+        final String range = etPageRange.getText().toString();
+        final int angleIdx = pboAngleChips.selected();
+
+        byte[] src = readAll(uri);
+        int pages = PdfPages.count(src);
+        if (pages <= 0) throw new Exception("这个 PDF 读不出页面");
+
+        int[] keep;
+        int addRotate = 0;
+        boolean drop = true;
+        String suffix;
+        if (sub == 0) {
+            keep = PdfPages.parseRange(range, pages);
+            suffix = "_提取";
+        } else if (sub == 1) {
+            int[] rm = PdfPages.parseRange(range, pages);
+            keep = PdfPages.complement(rm, pages);
+            if (keep.length == 0) throw new Exception("不能把所有页都删掉");
+            suffix = "_删页";
+        } else if (sub == 2) {
+            keep = null;
+            addRotate = angleIdx == 0 ? 90 : (angleIdx == 1 ? 180 : 270);
+            drop = false;
+            suffix = "_转" + addRotate;
+        } else {
+            keep = null;
+            suffix = "_瘦身";
+        }
+
+        handler.post(new Runnable() {
+            @Override
+            public void run() {
+                tvPdfStatus.setText("正在重写 PDF，页多的时候要等一会儿…");
+            }
+        });
+        byte[] built = PdfPages.build(src, keep, addRotate, drop);
+        File f = new File(Ui.outDir(this), uniqueName(Ui.baseName(name) + suffix + ".pdf"));
+        FileOutputStream fos = new FileOutputStream(f);
+        try {
+            fos.write(built);
+            fos.flush();
+        } finally {
+            fos.close();
+        }
+        out.files.add(f);
+        out.metas.add(suffix.substring(1) + " · " + pages + " 页");
+        out.note = sizeTalk(built.length, src.length);
+    }
+
+    /** 体积前后对比的一句话，瘦身变大时如实写明 */
+    private static String sizeTalk(long after, long before) {
+        if (after < before) return "小了 " + Ui.size(before - after);
+        if (after > before) return "大了 " + Ui.size(after - before) + "（原文件本来就紧凑）";
+        return "体积没变";
+    }
+
+    /** 整份读进内存，超过 256 MB 直接拒 */
+    private byte[] readAll(Uri u) throws IOException {
+        InputStream in = getContentResolver().openInputStream(u);
+        if (in == null) throw new IOException("打不开这个文件");
+        try {
+            ByteArrayOutputStream bo = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                bo.write(buf, 0, n);
+                if (bo.size() > 256 * 1024 * 1024) throw new IOException("文件超过 256 MB，太大了");
+            }
+            return bo.toByteArray();
+        } finally {
+            try { in.close(); } catch (Exception ignored) {}
         }
     }
 
